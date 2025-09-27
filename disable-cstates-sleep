@@ -1,0 +1,51 @@
+#requires -RunAsAdministrator
+
+# Function to check if running as Administrator
+function Test-Admin {
+    $currentUser = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+    return $currentUser.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+# Exit if not running as Administrator
+if (-not (Test-Admin)) {
+    Write-Error "This script requires administrative privileges. Please run as Administrator."
+    exit 1
+}
+
+# Get the active power plan
+$activePlan = powercfg /getactivescheme
+$planGuid = ($activePlan -split "GUID: ")[1].Split(" ")[0]
+
+# Disable C-States (Processor power management)
+# Set Processor power management to disable idle states (C-States)
+powercfg /setacvalueindex $planGuid SUB_PROCESSOR IDLEDISABLE 1
+powercfg /setdcvalueindex $planGuid SUB_PROCESSOR IDLEDISABLE 1
+
+# Disable sleep states (S1, S2, S3, etc.)
+# Set sleep timeout to 0 (never sleep) for both AC and DC power
+powercfg /setacvalueindex $planGuid SUB_SLEEP STANDBYIDLE 0
+powercfg /setdcvalueindex $planGuid SUB_SLEEP STANDBYIDLE 0
+
+# Disable hibernate
+powercfg /setacvalueindex $planGuid SUB_SLEEP HIBERNATEIDLE 0
+powercfg /setdcvalueindex $planGuid SUB_SLEEP HIBERNATEIDLE 0
+powercfg /hibernate off
+
+# Disable hybrid sleep
+powercfg /setacvalueindex $planGuid SUB_SLEEP HYBRIDSLEEP 0
+powercfg /setdcvalueindex $planGuid SUB_SLEEP HYBRIDSLEEP 0
+
+# Apply the changes to the active power plan
+powercfg /setactive $planGuid
+
+# Verify and display the changes
+Write-Host "Applying changes to power plan: $planGuid"
+Write-Host "C-States disabled (IDLEDISABLE set to 1)"
+Write-Host "Sleep timeout set to: Never (0 seconds)"
+Write-Host "Hibernate disabled"
+Write-Host "Hybrid sleep disabled"
+
+# Optional: Display current power settings for verification
+powercfg /query $planGuid | Select-String "SUB_PROCESSOR|SUB_SLEEP"
+
+Write-Host "Power settings updated successfully. Note: Some changes may require a system restart or may depend on hardware/BIOS support."
